@@ -1,0 +1,6 @@
+# 构建产物与运行时数据，不纳入版本控制
+*.o
+*.exe
+*.out
+bike
+bike_data.txt
