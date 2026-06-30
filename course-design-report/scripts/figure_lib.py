@@ -188,8 +188,15 @@ def org_tree(root, groups, *,
         rect(ax, cx, cat_cy, cat_w, cat_h, name, fs=cat_fs)
         idx = b
 
-    # 第一层：根，水平居中于全部功能组
+    # 第一层：根，水平居中于全部功能组。
+    # 关键：若根的水平落点贴近某个功能组的中心（奇数组时即正中那一组），
+    # 则吸附到该组中心，使"根→母线"竖线与该组"母线→组"竖线落在同一条 x 上、
+    # 重合为一条直线；否则二者会形成两条几乎共线却错开几毫米的竖线，
+    # 在结构图里看起来像断裂/错位（程序设计图大忌）。
     root_cx = sum(cat_cx) / len(cat_cx)
+    _near = min(cat_cx, key=lambda c: abs(c - root_cx))
+    if abs(_near - root_cx) < leaf_pitch * 0.75:
+        root_cx = _near
     root_cy = 64
     rect(ax, root_cx, root_cy, root_w, root_h, root, fs=root_fs)
 
@@ -278,8 +285,11 @@ def org_tree4(root, groups, *, figsize=None,
             line(ax, (mx, bus_y), (mx, y_mod + mod_h / 2))
         idx = b
 
-    # 第一层：根
+    # 第一层：根（同 org_tree：根落点贴近某组中心时吸附，使两段竖线重合为一条）
     root_cx = sum(cat_cx) / len(cat_cx)
+    _near = min(cat_cx, key=lambda c: abs(c - root_cx))
+    if abs(_near - root_cx) < mod_pitch * 0.75:
+        root_cx = _near
     rect(ax, root_cx, y_root, 34, 7, root, fs=13)
     bus1_y = (y_root - 3.5 + y_cat + cat_h / 2) / 2
     line(ax, (root_cx, y_root - 3.5), (root_cx, bus1_y))
