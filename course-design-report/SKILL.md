@@ -127,6 +127,7 @@ description: 批量生成《数据结构与算法课程设计》等课程设计�
    ```
    **范围**：按 style 名筛选（`Normal`/`正文样式`/`正文 2`），只改第1~5章正文与代码段；**不动**封面、填写说明、归档/评阅表、章节标题（Heading/Plain Text）、图题（Body Text 居中）、表格。定位正文起点用首段正文文字（如"《数据结构与算法课程设计》…"）作锚，跳过封面区。**务必先读模板的"填写说明"原文，分清字号/行距/字体三项各自的值再动手。**
 10. **代码行保留缩进**：把整段代码逐行写入 docx 时，给每个 `w:t` 设 `xml:space="preserve"`（`t.set('{http://www.w3.org/XML/1998/namespace}space','preserve')`），否则行首空格被吞、代码缩进丢失。
+11. **代码要装进"文本框"（带边框）与解释文字隔开**：报告 4.5 附源码时，每个源文件的代码不要作为裸段落直接铺在正文里，而应放进一个**带边框的框**中，使"模块解释文字 / 代码块"在视觉上清晰分隔（参考教材与用户示例：解释在上、下面一个矩形框内是该文件代码）。python-docx 里真正的 Word 文本框(VML)难以逐行填充，**最稳妥用"单格表格(1×1)+四边实线边框"当文本框**——`docx_helpers.code_box_after(ref_p, code_lines, size_pt=10.5, line_pt=21)`：它在锚点段后插入一个带边框单元格，把代码逐行作为框内独立段落写入（已内置 `xml:space=preserve` 保留缩进、可设西文新罗马+中文宋体+字号/行距）。每个文件一个框；框前是"（N）文件名 —— 模块标题 + 一段职责解释"。**统一字号那步要跳过这些代码框表格**（表格不在"正文段"范围，见第 9 条），代码框内字号在 `code_box_after` 里单独设。
 
 ---
 
@@ -208,6 +209,6 @@ static void enableUtf8Console(void) {
 本技能目录的 `scripts/` 下提供两个可直接 import 的库（已落地，非占位）：
 
 - `scripts/figure_lib.py` — 程序设计图符号库（白底纯黑）。函数：`use_cjk_font()`、符号 `rect`/`terminal`/`decision`/`io`、连线 `line`/`arrow`/`poly_arrow`、组织结构树 `org_tree()`（三层，无箭头）/ `org_tree4()`（四层，含明细）。
-- `scripts/docx_helpers.py` — docx 就地改写工具。函数：勘探 `dump_structure`/`dump_tables`、改写 `settext`/`clone_after`/`clone_before`/`rewrite_seq`/`clone_block_after`、插图类 `Inserter`（`img_before`/`img_after`/`cap_after`）、占位图 `find_image_paragraphs`/`remove_placeholder_images`、字节级 `overwrite_media`/`list_media`。
+- `scripts/docx_helpers.py` — docx 就地改写工具。函数：勘探 `dump_structure`/`dump_tables`、改写 `settext`/`clone_after`/`clone_before`/`rewrite_seq`/`clone_block_after`、代码文本框 `code_box_after`（带边框单元格盛放整段代码）、插图类 `Inserter`（`img_before`/`img_after`/`cap_after`）、占位图 `find_image_paragraphs`/`remove_placeholder_images`、字节级 `overwrite_media`/`list_media`。
 
 用法：在 `gen_figures.py` / `rewrite_report.py` 顶部把本技能 `scripts/` 加入 `sys.path` 后 import，或复制到工作目录。两库函数签名与说明见各自文件顶部 docstring。Windows 终端运行务必设 `PYTHONIOENCODING=utf-8`。

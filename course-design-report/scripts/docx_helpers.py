@@ -20,6 +20,8 @@
    ``remove_placeholder_images`` 删掉，避免与新图重复。
 6. **覆盖已嵌图片字节**：``overwrite_media`` 用 zipfile 重写 ``word/media/imageN.png``，
    在不动 rels 的情况下替换某张已写入的图。
+7. **代码装进带边框文本框**：``code_box_after`` 用单格表格(1×1)+四边实线边框当"文本框"，
+   把整段代码逐行放进框内，与上方解释文字视觉隔开；已内置 xml:space=preserve 保留缩进。
 
 典型用法
 --------
@@ -52,10 +54,13 @@ import os
 import zipfile
 import shutil
 
-from docx.shared import Cm
+from docx.shared import Cm, Pt
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
 from docx.text.paragraph import Paragraph
+
+XMLSPACE = '{http://www.w3.org/XML/1998/namespace}space'
 
 
 # ============================================================
@@ -135,6 +140,97 @@ def clone_block_after(ref_p, lines, style=None):
         if style is not None:
             prev.style = style
     return prev
+
+
+# ============================================================
+#  代码文本框（带边框的单元格盛放整段代码）
+# ============================================================
+def _set_cell_border(tc, sz=6, color='000000'):
+    """给单元格四边加实线边框（sz 单位 1/8 磅，6=0.75磅）。"""
+    tcPr = tc.get_or_add_tcPr()
+    borders = OxmlElement('w:tcBorders')
+    for edge in ('top', 'left', 'bottom', 'right'):
+        e = OxmlElement('w:' + edge)
+        e.set(qn('w:val'), 'single')
+        e.set(qn('w:sz'), str(sz))
+        e.set(qn('w:space'), '0')
+        e.set(qn('w:color'), color)
+        borders.append(e)
+    tcPr.append(borders)
+
+
+def code_box_after(ref_p, code_lines, *, font='Times New Roman',
+                   ea_font='宋体', size_pt=10.5, line_pt=None,
+                   width_cm=None, shade=None):
+    """在 ref_p 之后插入一个**带边框的单元格文本框**，把整段代码逐行放进去。
+
+    报告里"每个源文件的代码要装进一个文本框、与解释文字用边框隔开"的标准做法：
+    用单格表格（1×1）当文本框最稳妥——真正的 Word 文本框(VML)难以逐行填充。
+    每行代码是框内一个独立段落，行首缩进用 xml:space=preserve 保留。
+
+    参数
+    ----
+    ref_p      : 锚点段（代码框插到它后面）。
+    code_lines : 代码行列表（不含换行符）。
+    font/ea_font/size_pt : 西文字体/中文字体/字号（默认新罗马 + 宋体 五号=10.5pt）。
+    line_pt    : 固定行距磅值（如 21）；None 表示不设、用单倍行距（代码更紧凑）。
+    width_cm   : 框宽（None 自适应页面宽度）。
+    shade      : 底纹色（如 'F2F2F2' 浅灰）；None 为白底。
+    返回插入的 table 对象（其后可再 clone_after 继续写正文）。
+    """
+    # 在 ref_p 后先放一个空段，再把表格插到该空段位置（python-docx 只能 add_table 到文末，
+    # 故手工构造 tbl XML 并 addnext）。这里改用：先在文末建表，再移动其 XML 到锚点后。
+    doc_part = ref_p._parent
+    tbl = OxmlElement('w:tbl')
+    # 表属性
+    tblPr = OxmlElement('w:tblPr')
+    style = OxmlElement('w:tblStyle'); style.set(qn('w:val'), 'TableGrid'); tblPr.append(style)
+    tblW = OxmlElement('w:tblW')
+    if width_cm:
+        tblW.set(qn('w:w'), str(int(width_cm * 567))); tblW.set(qn('w:type'), 'dxa')
+    else:
+        tblW.set(qn('w:w'), '5000'); tblW.set(qn('w:type'), 'pct')
+    tblPr.append(tblW)
+    tbl.append(tblPr)
+    grid = OxmlElement('w:tblGrid'); col = OxmlElement('w:gridCol'); grid.append(col); tbl.append(grid)
+    # 单行单列
+    tr = OxmlElement('w:tr')
+    tc = OxmlElement('w:tc')
+    tcPr = OxmlElement('w:tcPr')
+    tc.append(tcPr)
+    _set_cell_border(tc)
+    if shade:
+        sh = OxmlElement('w:shd'); sh.set(qn('w:val'), 'clear')
+        sh.set(qn('w:fill'), shade); tcPr.append(sh)
+    for ln in (code_lines or ['']):
+        p = OxmlElement('w:p')
+        pPr = OxmlElement('w:pPr')
+        if line_pt:
+            sp = OxmlElement('w:spacing')
+            sp.set(qn('w:line'), str(int(line_pt * 20)))
+            sp.set(qn('w:lineRule'), 'exact')
+            pPr.append(sp)
+        p.append(pPr)
+        r = OxmlElement('w:r')
+        rPr = OxmlElement('w:rPr')
+        rf = OxmlElement('w:rFonts')
+        rf.set(qn('w:ascii'), font); rf.set(qn('w:hAnsi'), font)
+        rf.set(qn('w:eastAsia'), ea_font); rPr.append(rf)
+        szEl = OxmlElement('w:sz'); szEl.set(qn('w:val'), str(int(size_pt * 2))); rPr.append(szEl)
+        r.append(rPr)
+        t = OxmlElement('w:t'); t.set(XMLSPACE, 'preserve'); t.text = ln
+        r.append(t)
+        p.append(r)
+        tc.append(p)
+    tr.append(tc)
+    tbl.append(tr)
+    # 挂到锚点段之后
+    ref_p._p.addnext(tbl)
+    # 表格后补一个空段，避免与下一表格/内容粘连（Word 要求表后有段落）
+    empty = OxmlElement('w:p')
+    tbl.addnext(empty)
+    from docx.table import Table
+    return Table(tbl, doc_part)
 
 
 # ============================================================
